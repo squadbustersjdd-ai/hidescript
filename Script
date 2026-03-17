@@ -1,0 +1,254 @@
+-- // RZGR1KS DUELS - PRIVATE BUILD v2.1.0
+-- // Optimized for Mobile & Performance
+
+local players = game:GetService("Players")
+local l_plr = players.LocalPlayer
+local run_service = game:GetService("RunService")
+local uis = game:GetService("UserInputService")
+local tween_service = game:GetService("TweenService")
+local core_gui = game:GetService("CoreGui")
+local lighting = game:GetService("Lighting")
+
+-- // Setup UI Parent
+local target_parent = (gethui and gethui()) or core_gui
+
+-- // Color Palette
+local theme = {
+    main = Color3.fromRGB(35, 30, 45),
+    accent = Color3.fromRGB(150, 75, 255),
+    secondary = Color3.fromRGB(190, 115, 255),
+    button = Color3.fromRGB(50, 40, 65),
+    text = Color3.new(1, 1, 1)
+}
+
+-- // Global States
+local vars = {
+    spd_55 = false,
+    spd_steal = false,
+    spin = false,
+    antirag = false,
+    float = false,
+    inf_jmp = false,
+    v6_light = false,
+    minimized = false
+}
+
+local dot_cache = {}
+local light_cache = {
+    gs = lighting.GlobalShadows,
+    ct = lighting.ClockTime,
+    ec = lighting.ExposureCompensation,
+    amb = lighting.Ambient,
+    oamb = lighting.OutdoorAmbient,
+    diff = lighting.EnvironmentDiffuseScale,
+    spec = lighting.EnvironmentSpecularScale,
+    br = lighting.Brightness
+}
+
+-- // Environmental Logic (V6)
+local function toggle_v6(state)
+    if state then
+        -- START OF RZGR1KS LIGHTING V6
+        for _, obj in pairs(lighting:GetChildren()) do
+            if obj:IsA("PostEffect") or obj:IsA("Atmosphere") then obj:Destroy() end
+        end
+
+        lighting.ClockTime = 18.5
+        lighting.Brightness = 2.8
+        lighting.ExposureCompensation = 0.7
+        lighting.GlobalShadows = true
+        lighting.Ambient = Color3.fromRGB(80, 80, 100) 
+        lighting.OutdoorAmbient = Color3.fromRGB(70, 70, 95)
+        lighting.EnvironmentSpecularScale = 1 
+        lighting.EnvironmentDiffuseScale = 0.8
+
+        local bloom = Instance.new("BloomEffect", lighting)
+        bloom.Intensity = 0.9; bloom.Size = 20; bloom.Threshold = 0.85
+
+        local cc = Instance.new("ColorCorrectionEffect", lighting)
+        cc.Brightness = 0.05; cc.Contrast = 0.2; cc.Saturation = 0.4
+
+        local atmos = Instance.new("Atmosphere", lighting)
+        atmos.Density = 0.15; atmos.Color = Color3.fromRGB(40, 40, 60)
+        atmos.Glare = 1; atmos.Haze = 0.8
+        -- END OF V6
+        print("V6 Visuals Hooked.")
+    else
+        for _, obj in pairs(lighting:GetChildren()) do
+            if obj:IsA("PostEffect") or obj:IsA("Atmosphere") then obj:Destroy() end
+        end
+        lighting.GlobalShadows = light_cache.gs
+        lighting.ClockTime = light_cache.ct
+        lighting.ExposureCompensation = light_cache.ec
+        lighting.Ambient = light_cache.amb
+        lighting.OutdoorAmbient = light_cache.oamb
+        lighting.EnvironmentDiffuseScale = light_cache.diff
+        lighting.EnvironmentSpecularScale = light_cache.spec
+        lighting.Brightness = light_cache.br
+    end
+end
+
+-- // Utility: Draggable
+local function make_draggable(ui)
+    local dragging, dragInput, dragStart, startPos
+    ui.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = true; dragStart = input.Position; startPos = ui.Position
+            input.Changed:Connect(function() if input.UserInputState == Enum.UserInputState.End then dragging = false end end)
+        end
+    end)
+    ui.InputChanged:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then dragInput = input end
+    end)
+    run_service.RenderStepped:Connect(function()
+        if dragging and dragInput then
+            local delta = dragInput.Position - dragStart
+            ui.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+        end
+    end)
+end
+
+-- // Main UI Construct
+local screen_gui = Instance.new("ScreenGui", target_parent)
+screen_gui.Name = "rz_sys_" .. math.random(100, 999)
+
+local frame = Instance.new("Frame", screen_gui)
+frame.Size = UDim2.new(0, 190, 0, 370)
+frame.Position = UDim2.new(0.5, -95, 0.5, -185)
+frame.BackgroundColor3 = theme.main
+frame.BorderSizePixel = 0
+frame.ClipsDescendants = true
+Instance.new("UICorner", frame).CornerRadius = UDim.new(0, 8)
+Instance.new("UIStroke", frame).Color = theme.accent
+
+-- // Particle Background
+local bg_container = Instance.new("Frame", frame)
+bg_container.Size = UDim2.new(1, 0, 1, 0)
+bg_container.BackgroundTransparency = 1
+for i = 1, 22 do
+    local d = Instance.new("Frame", bg_container)
+    d.Size = UDim2.new(0, 2, 0, 2)
+    d.Position = UDim2.new(math.random(), 0, math.random(), 0)
+    d.BackgroundColor3 = theme.accent
+    d.BorderSizePixel = 0
+    Instance.new("UICorner", d).CornerRadius = UDim.new(1, 0)
+    table.insert(dot_cache, {f = d, vx = (math.random()-0.5)*0.008, vy = (math.random()-0.5)*0.008})
+end
+
+local top = Instance.new("Frame", frame)
+top.Size = UDim2.new(1, 0, 0, 38)
+top.BackgroundColor3 = Color3.fromRGB(40, 32, 55)
+Instance.new("UICorner", top)
+
+local status = Instance.new("TextLabel", top)
+status.Size = UDim2.new(1, 0, 1, 0)
+status.BackgroundTransparency = 1
+status.TextColor3 = theme.secondary
+status.Font = Enum.Font.Code
+status.TextSize = 11
+status.Text = "SYS_INIT | PING: --"
+
+make_draggable(frame)
+
+top.InputBegan:Connect(function(inp)
+    if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+        vars.minimized = not vars.minimized
+        tween_service:Create(frame, TweenInfo.new(0.4, Enum.EasingStyle.Back), {Size = vars.minimized and UDim2.new(0, 190, 0, 38) or UDim2.new(0, 190, 0, 370)}):Play()
+    end
+end)
+
+local content = Instance.new("ScrollingFrame", frame)
+content.Size = UDim2.new(1, -12, 1, -50)
+content.Position = UDim2.new(0, 6, 0, 45)
+content.BackgroundTransparency = 1
+content.CanvasSize = UDim2.new(0, 0, 0, 400)
+content.ScrollBarThickness = 0
+local layout = Instance.new("UIListLayout", content)
+layout.Padding = UDim.new(0, 6)
+layout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+
+local function add_toggle(name, fn)
+    local btn = Instance.new("TextButton", content)
+    btn.Size = UDim2.new(0.95, 0, 0, 32)
+    btn.BackgroundColor3 = theme.button
+    btn.Text = name:upper()
+    btn.TextColor3 = theme.text
+    btn.Font = Enum.Font.GothamBold
+    btn.TextSize = 10
+    Instance.new("UICorner", btn)
+    
+    local state = false
+    btn.MouseButton1Click:Connect(function()
+        state = not state
+        tween_service:Create(btn, TweenInfo.new(0.2), {BackgroundColor3 = state and theme.accent or theme.button}):Play()
+        fn(state)
+    end)
+end
+
+-- // Feature Binding
+add_toggle("Sprint (55)", function(v) vars.spd_55 = v end)
+add_toggle("Steal Speed", function(v) vars.spd_steal = v end)
+add_toggle("No Ragdoll", function(v) vars.antirag = v end)
+add_toggle("Spin Pulse", function(v) vars.spin = v end)
+add_toggle("Anti-Gravity", function(v) vars.float = v end)
+add_toggle("V6 Visuals", function(v) vars.v6_light = v toggle_v6(v) end)
+add_toggle("Infinite Jump", function(v) vars.inf_jmp = v end)
+
+-- // Runtime Loop
+run_service.Heartbeat:Connect(function()
+    status.Text = "FPS: " .. math.floor(1/run_service.RenderStepped:Wait()) .. " | PNG: " .. math.floor(game:GetService("Stats").Network.ServerStatsItem["Data Ping"]:GetValue()) .. "ms"
+    
+    for _, d in pairs(dot_cache) do
+        d.f.Position = UDim2.new((d.f.Position.X.Scale + d.vx) % 1, 0, (d.f.Position.Y.Scale + d.vy) % 1, 0)
+    end
+
+    local char = l_plr.Character
+    local hum = char and char:FindFirstChildOfClass("Humanoid")
+    local root = char and char:FindFirstChild("HumanoidRootPart")
+    
+    if not hum or not root then return end
+
+    -- Float logic
+    local f_obj = root:FindFirstChild("_rzFloat")
+    if vars.float and root.AssemblyLinearVelocity.Y < -5 then
+        if not f_obj then
+            local bv = Instance.new("BodyVelocity", root)
+            bv.Name = "_rzFloat"; bv.MaxForce = Vector3.new(0, 1e4, 0); bv.Velocity = Vector3.new(0, -5, 0)
+        end
+    elseif f_obj then f_obj:Destroy() end
+
+    -- Spin logic
+    local s_obj = root:FindFirstChild("_rzSpin")
+    if vars.spin then
+        if not s_obj then
+            s_obj = Instance.new("BodyAngularVelocity", root)
+            s_obj.Name = "_rzSpin"; s_obj.MaxTorque = Vector3.new(0, math.huge, 0)
+        end
+        s_obj.AngularVelocity = Vector3.new(0, 45, 0)
+    elseif s_obj then s_obj:Destroy() end
+
+    -- Movement logic
+    local carry = false
+    local anims = hum:FindFirstChildOfClass("Animator")
+    if anims then
+        for _, t in pairs(anims:GetPlayingAnimationTracks()) do
+            if t.Animation.AnimationId:find("71186871415348") then carry = true break end
+        end
+    end
+
+    local m_spd = (carry and vars.spd_steal and 27) or (not carry and vars.spd_55 and 55) or nil
+    if m_spd and hum.MoveDirection.Magnitude > 0 then
+        root.AssemblyLinearVelocity = Vector3.new(hum.MoveDirection.X * m_spd, root.AssemblyLinearVelocity.Y, hum.MoveDirection.Z * m_spd)
+    end
+
+    -- Ragdoll patch
+    if vars.antirag and (hum:GetState() == Enum.HumanoidStateType.Physics or hum:GetState() == Enum.HumanoidStateType.Ragdoll) then
+        hum:ChangeState(Enum.HumanoidStateType.Running)
+    end
+end)
+
+uis.JumpRequest:Connect(function()
+    if vars.inf_jmp and l_plr.Character and l_plr.Character:FindFirstChild("HumanoidRootPart") then
+        l_plr.Character.HumanoidRootPart.AssemblyLinearVelocity = Vector3.new(l_plr.Character.HumanoidRootPart.AssemblyLinearVelocity.X, 50, l_plr.Character.HumanoidRootPart.AssemblyLinearVelocity.Z)
+    end
+end)
